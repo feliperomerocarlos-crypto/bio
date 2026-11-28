@@ -43,7 +43,8 @@
   $('#tSearch').placeholder='Buscar por asunto, ID o nombre…';
   function applyScope(){
     $('#accessStatus').textContent=adminPinCache?'Cola docente · métricas agregadas del servidor con los filtros aplicados':'Solo solicitudes con código privado en esta pestaña';
-    $('#teacherExit').hidden=!adminPinCache;$('#tAssignee').disabled=false;$('#tUnassigned').disabled=false;
+    $('#teacherExit').hidden=!adminPinCache;
+    window.dispatchEvent(new Event('biovolt:scope'));$('#tAssignee').disabled=false;$('#tUnassigned').disabled=false;
     $('#ticketPagination').hidden=!adminPinCache;$('#ticketPrev').disabled=queue.page<=1;$('#ticketNext').disabled=queue.page>=queue.pages;$('#ticketPage').textContent='Página '+queue.page+' de '+queue.pages;
   }
   function ownerRows(){
@@ -93,7 +94,7 @@
   $('#teacherAccess').addEventListener('click',()=>{$('#teacherPin').value='';$('#teacherError').textContent='';$('#teacherDialog').showModal();});
   $('#teacherCancel').addEventListener('click',()=>$('#teacherDialog').close());
   $('#teacherForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('[type=submit]');button.disabled=true;try{const pin=$('#teacherPin').value;const data=await api(API,{headers:{'x-admin-pin':pin}});epoch++;adminPinCache=pin;queue=data;tickets=data.tickets;$('#teacherPin').value='';$('#teacherDialog').close();render();broadcast();}catch(error){$('#teacherError').textContent=errorText(error);}finally{button.disabled=false;}});
-  $('#teacherExit').addEventListener('click',()=>{epoch++;adminPinCache=null;detail=null;dlg.close();tickets=[];queue={scope:'propietario',stats:null,page:1,pages:1};load();});
+  $('#teacherExit').addEventListener('click',()=>{epoch++;adminPinCache=null;applyScope();detail=null;dlg.close();tickets=[];queue={scope:'propietario',stats:null,page:1,pages:1};load();});
   $('#forgetAccess').addEventListener('click',()=>{epoch++;ticketTokens={};try{sessionStorage.removeItem('bvTicketAccess');}catch{}detail=null;dlg.close();tickets=[];load();});
   $('#recoveryForm').addEventListener('submit',async e=>{e.preventDefault();const button=$('#requestRecovery');button.disabled=true;try{const data=await send(null,{action:'recover',id:$('#recoveryId').value.trim(),email:$('#recoveryEmail').value.trim()});$('#recoveryStatus').textContent=data.message;}catch(error){$('#recoveryStatus').textContent=errorText(error);}finally{button.disabled=false;}});
   $('#verifyRecovery').addEventListener('click',async e=>{if(!$('#recoveryForm').reportValidity())return;e.target.disabled=true;try{const id=$('#recoveryId').value.trim(),data=await send(null,{action:'verify',id,email:$('#recoveryEmail').value.trim(),code:$('#recoveryCode').value.trim()});const numeric=id.replace(/^BV-/,'');saveAccess('BV-'+numeric,data.accessToken);$('#recoveryCode').value='';$('#recoveryStatus').textContent='Acceso recuperado. Conserva el nuevo código privado.';await load();await openTicket('BV-'+numeric);}catch(error){$('#recoveryStatus').textContent=errorText(error);}finally{e.target.disabled=false;}});
@@ -138,7 +139,7 @@
       ${owner&&!active&&(ready||t.status==='Resuelto')?`<div class="hd-feedback"><p class="field-label">¿La solución funcionó?</p><div class="toolbar mt">${t.status!=='Resuelto'?'<button class="btn btn-primary btn-sm" type="button" data-feedback="helpful">Me sirvió · Confirmar solución</button>':''}<button class="btn btn-outline btn-sm" type="button" data-feedback="unresolved">Sigo con el problema${t.status==='Resuelto'?' · Reabrir':''}</button></div></div>`:''}
       ${t.status!=='Resuelto'?`<form id="conversationForm" class="form"><div class="field"><label for="conversationMessage">${adminPinCache?'Respuesta pública del responsable':'Responder al agente o aportar más información'}</label><textarea class="textarea" id="conversationMessage" maxlength="2000" minlength="3" required ${active?'disabled':''}></textarea></div><button class="btn btn-primary btn-sm" type="submit" ${active?'disabled':''}>${adminPinCache?'Publicar respuesta humana':'Enviar y solicitar respuesta IA'}</button><p class="small muted">Las respuestas humanas se habilitan después de que el agente intente atender la solicitud. No escribas contraseñas ni claves.</p></form>`:''}
       ${adminPinCache?`<details><summary>Gestión docente</summary><div class="form mt"><div class="field"><label for="ticketAssignee">Responsable actual</label><select class="select" id="ticketAssignee"><option value="">Sin asignar</option>${RESPONSABLES.map(name=>`<option ${name===t.assignee?'selected':''}>${esc(name)}</option>`).join('')}</select></div><button class="btn btn-outline btn-sm" type="button" data-assign>Guardar responsable</button>
-      <button class="btn btn-outline btn-sm" type="button" data-follow>Ver notas internas</button><div id="followBody" class="stack"></div>
+      <button class="btn btn-outline btn-sm" type="button" data-order>Órdenes de este ticket</button><button class="btn btn-outline btn-sm" type="button" data-follow>Ver notas internas</button><div id="followBody" class="stack"></div>
       ${t.status!=='Resuelto'?`<form id="verifyResolutionForm" class="form"><label class="small"><input type="checkbox" id="verifiedResolution" required> Verifiqué que la solicitud fue resuelta</label><div class="field"><label for="resolutionNote">Cómo se comprobó la solución</label><textarea class="textarea" id="resolutionNote" minlength="10" maxlength="500" required></textarea></div><button class="btn btn-outline btn-sm" type="submit">Cerrar con verificación humana</button></form>`:''}
       <button class="btn btn-danger btn-sm" type="button" data-delete-ticket>Eliminar solicitud</button></div></details>`:''}
       <p class="err" id="detailError" role="alert" hidden></p><button class="btn btn-outline btn-sm" type="button" data-hd-close>Cerrar detalle</button></div>`;
@@ -192,6 +193,7 @@
         const data=await api(API+'?id='+encodeURIComponent(id)+'&before='+older,{headers:headers(id)});if(requestEpoch!==epoch||id!==currentId)return;
         const map=new Map([...data.messages,...detail.messages].map(m=>[m.id,m]));detail.messages=[...map.values()];older=data.before;renderDetail();return;
       }
+      if(button.hasAttribute('data-order')){dlg.close();window.dispatchEvent(new CustomEvent('biovolt:orders',{detail:id}));return;}
       if(button.hasAttribute('data-follow')){await loadInternal(id);return;}
       if(button.hasAttribute('data-retry-agent'))await api('/api/agente',{method:'POST',headers:{...headers(id),'Content-Type':'application/json'},body:JSON.stringify({id})});
       else if(button.dataset.feedback)await send(id,{action:'feedback',value:button.dataset.feedback,version:detail.ticket.version},'POST',true);

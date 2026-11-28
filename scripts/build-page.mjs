@@ -1,6 +1,9 @@
 import {readFile,writeFile} from 'node:fs/promises';
+import {services} from '../lib/service-catalog.mjs';
+const escape = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 // Fuente editable conservada; el archivo público no depende de assets locales.
 let html=await readFile('src/page.html','utf8');
+html=html.replace('<!-- bv:catalogo -->',()=>services.map(s=>`<details class="mt"><summary>${escape(s.titulo)} · ${escape(s.id)} v${s.version}</summary><p class="small mt">${escape(s.responsable)}</p><ol>${s.pasos.map(p=>'<li>'+escape(p)+'</li>').join('')}</ol><p class="small">${escape(s.cierre)}</p></details>`).join(''));
 const avatar = await readFile('assets/asistente.webp');
 html = html.replaceAll('src="assets/asistente.webp"', 'src="data:image/webp;base64,' + avatar.toString('base64') + '"');
 for(const match of [...html.matchAll(/<link rel="stylesheet" href="(assets\/[\w.-]+\.css)">/g)]){

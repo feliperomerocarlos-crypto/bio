@@ -947,6 +947,7 @@ main{padding-top:84px}
     <div class="view-head"><div><p class="eyebrow">Infraestructura</p><h1 class="h-lg">Plantas BioVolt</h1><p class="lead">Ubicación, capacidad y estado de las instalaciones registradas.</p></div></div>
     <div class="toolbar"><div class="chips" role="group" aria-label="Filtrar plantas por estado" id="plantFilters"></div></div>
     <div class="grid module-grid" id="plantCards"></div>
+    <article class="card mt"><h2 class="panel-title">Órdenes de mantenimiento</h2><p class="small muted">Programación y seguimiento de intervenciones por equipo. Acceso docente.</p><button type="button" class="btn btn-outline btn-sm mt" id="openOrders">Consultar órdenes</button></article>
   </div>
 </div>
 
@@ -1000,6 +1001,7 @@ main{padding-top:84px}
       <button class="btn btn-primary" type="button" id="newTicketBtn"><span data-icon="plus" data-size="18"></span>Nueva solicitud</button>
     </div>
     <div class="notice"><span data-icon="info" data-size="18"></span><span>Las solicitudes se guardan en TiDB y se consultan con un código privado o acceso docente. El agente de IA inicia la atención automáticamente, consulta sus herramientas y responde. Si necesita intervención humana, deja el caso escalado y con su motivo.</span></div>
+    <details class="card mt"><summary>Catálogo de servicios y procedimientos</summary><!-- bv:catalogo --></details>
     <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:var(--lg)" id="ticketStats"></div>
     <div class="help-layout">
       <section aria-label="Listado de solicitudes">
@@ -1788,6 +1790,7 @@ setInterval(() => { if (!document.hidden && !dlg.open && window.BioVoltNavigatio
 </script>
 <script src="assets/enhancements.js"></script>
 <script src="assets/helpdesk.js"></script>
+<script src="assets/service-desk.js"></script>
 <script src="assets/vivora.js"></script>
 <script src="assets/avatar-mouth.js"></script>
 <script src="assets/assistant-voice.js"></script>

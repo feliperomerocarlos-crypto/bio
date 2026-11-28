@@ -14,6 +14,10 @@ export function fixture(){
   CREATE TABLE ayuda_mensajes(id_mensaje INTEGER PRIMARY KEY AUTOINCREMENT,id_solicitud INTEGER,revision INTEGER,autor TEXT,nombre TEXT DEFAULT '',contenido TEXT,origen TEXT,herramientas TEXT,fuentes TEXT,client_key TEXT,registrado_en TEXT DEFAULT(strftime('%Y-%m-%d %H:%M:%f','now')),UNIQUE(id_solicitud,revision,autor),UNIQUE(id_solicitud,client_key));
   CREATE TABLE seguimiento_ayuda(id_seguimiento INTEGER PRIMARY KEY AUTOINCREMENT,id_solicitud INTEGER,responsable TEXT,nota TEXT,registrado_en TEXT DEFAULT(strftime('%Y-%m-%d %H:%M:%f','now')));
   CREATE TABLE plantas(id_planta INTEGER,nombre TEXT,ubicacion TEXT,capacidad NUMERIC,estado TEXT);
+  CREATE TABLE equipos(id_equipo INTEGER PRIMARY KEY,id_planta INTEGER);
+  INSERT INTO equipos VALUES(1,1);
+  CREATE TABLE ayuda_ordenes(id INTEGER PRIMARY KEY,clave TEXT UNIQUE,equipo INTEGER,ticket INTEGER,tipo TEXT,fecha TEXT,responsable TEXT,tarea TEXT,estado TEXT DEFAULT 'Programada',resultado TEXT DEFAULT '',inicio TEXT,cierre TEXT);
+  CREATE TABLE ayuda_alertas(id INTEGER PRIMARY KEY,repo TEXT,numero INTEGER,paquete TEXT,gravedad TEXT,estado_github TEXT,actualizado_ms INTEGER,responsable TEXT DEFAULT '',impacto TEXT DEFAULT '',verificacion TEXT DEFAULT '',cierre TEXT,revision INTEGER DEFAULT 1,UNIQUE(repo,numero));
   INSERT INTO plantas VALUES(1,'Planta de prueba','Colombia',10,'Operativa');`);
   const sqlLog=[];
   function convert(sql){return sql.replace(/INSERT IGNORE/gi,'INSERT OR IGNORE').replace(/ FOR UPDATE/gi,'')

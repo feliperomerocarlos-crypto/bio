@@ -168,3 +168,91 @@ test('sin SMTP configurado la recuperación se explica y no otorga acceso por el
   const host=process.env.SMTP_HOST;delete process.env.SMTP_HOST;
   try{assert.equal((await call('POST',{action:'recover',id:1,email:body.email})).status,503);assert.equal(globalThis.mails.length,0);}finally{process.env.SMTP_HOST=host;}
 });
+
+const ordersUrl='/api/tickets?modulo=ordenes', alertsUrl='/api/tickets?modulo=alertas';
+const orderDraft=()=>({equipo:1,tipo:'Preventivo',fecha:'2027-01-15',responsable:'Carlos Romero',tarea:'Verificar las lecturas de prueba',clave:randomUUID()});
+test('el PIN protege órdenes, equipos y alertas incluso ante un código de ticket válido',async()=>{
+  for(const url of [ordersUrl,ordersUrl+'&vista=equipos',alertsUrl]){
+    assert.equal((await call('GET',null,url,owner(1))).status,403);
+    assert.equal((await call('GET',null,url,{})).status,403);
+  }
+  assert.equal((await call('POST',orderDraft(),ordersUrl,owner(1))).status,403);
+});
+test('orden correctiva vinculada valida el equipo, evita duplicados y exige verificación sin cerrar el ticket',async()=>{
+  await create();const draft={...orderDraft(),tipo:'Correctivo',ticket:'BV-1'};
+  for(const change of [{equipo:70},{ticket:'BV-77'}])assert.equal((await call('POST',{...draft,...change},ordersUrl,admin)).status,404);
+  for(const change of [{tipo:'Preventivo'},{responsable:'Otra persona'},{fecha:'2027-02-30'}])assert.equal((await call('POST',{...draft,...change},ordersUrl,admin)).status,400);
+  const created=await Promise.all([call('POST',draft,ordersUrl,admin),call('POST',draft,ordersUrl,admin)]);
+  assert.deepEqual(created.map(r=>[r.status,r.data.id]),[[200,1],[200,1]]);
+  assert.equal((await call('POST',{...draft,tarea:'Otro trabajo distinto'},ordersUrl,admin)).status,409);
+  assert.equal((await call('PATCH',{id:1,estado:'Cerrada',resultado:'Comprobado con prueba local'},ordersUrl,admin)).status,409);
+  assert.equal((await call('PATCH',{id:1,estado:'En curso'},ordersUrl,admin)).status,200);
+  assert.equal((await call('PATCH',{id:1,estado:'Cerrada',resultado:'ok'},ordersUrl,admin)).status,400);
+  const done={id:1,estado:'Cerrada',resultado:'Se verificó la lectura en el banco de pruebas.'};
+  assert.equal((await call('PATCH',done,ordersUrl,admin)).status,200);
+  assert.equal((await call('PATCH',done,ordersUrl,admin)).status,200);
+  const listing=await call('GET',null,ordersUrl+'&ticket=BV-1',admin);
+  assert.equal(listing.data.rows.length,1);assert.ok(listing.data.rows[0].cierre);
+  assert.equal((await call('GET',null,'/api/tickets?id=1',owner(1))).data.ticket.status,'En proceso');
+});
+test('la cola de mantenimiento pagina por id y permite programar sin ticket',async()=>{
+  for(let i=0;i<26;i++)assert.equal((await call('POST',orderDraft(),ordersUrl,admin)).status,200);
+  const a=(await call('GET',null,ordersUrl,admin)).data;
+  const b=(await call('GET',null,ordersUrl+'&antes='+a.next,admin)).data;
+  assert.equal(a.rows.length,25);assert.equal(b.rows.length,1);assert.equal(b.next,null);
+  assert.ok(b.rows[0].id<a.rows.at(-1).id);assert.equal(b.rows[0].ticket,null);
+});
+test('la consulta de procedimiento entrega y conserva la referencia versionada en la conversación',async()=>{
+  let guide;
+  globalThis.fetch=async(url,options)=>{
+    const last=JSON.parse(options.body).contents.at(-1);
+    if(last.parts[0].functionResponse){
+      guide=last.parts[0].functionResponse.response.resultado;
+      return final({respuesta:'Consulta el procedimiento SEG-01 v1.'});
+    }
+    return Response.json({candidates:[{content:{role:'model',parts:[{functionCall:{name:'buscar_guia',args:{tema:'dependabot vulnerabilidad dependencia'}}}]}}]});
+  };
+  await create();assert.equal(guide[0].referencia,'SEG-01 v1');
+  const {data}=await call('GET',null,'/api/tickets?id=1',owner(1));
+  assert.ok(data.messages.find(m=>m.role==='agente').tools.includes('Guía de ayuda · SEG-01 v1'));
+});
+
+const {createHmac}=await import('node:crypto');
+const receiveAlert=(await import('../netlify/functions/dependabot.mjs')).default;
+function notification(state='open',day=1){
+  return {repository:{full_name:'academia/bio'},alert:{number:5,updated_at:'2026-11-'+String(day).padStart(2,'0')+'T13:00:00Z',state,dependency:{package:{name:'paquete-de-prueba'}},security_advisory:{severity:'medium'}}};
+}
+function configureHook(){
+  process.env.DEPENDABOT_REPOSITORY='academia/bio';
+  process.env.DEPENDABOT_WEBHOOK_SECRET='test-only-private-key-for-signatures-1234';
+}
+function hook(payload,event='dependabot_alert',headers={}){
+  const raw=JSON.stringify(payload),signature=createHmac('sha256',process.env.DEPENDABOT_WEBHOOK_SECRET).update(raw).digest('hex');
+  return receiveAlert(new Request('https://local/api/dependabot',{method:'POST',body:raw,headers:{'x-github-event':event,'x-hub-signature-256':'sha256='+signature,...headers}}));
+}
+test('el webhook valida firma y repositorio, rechaza payloads excesivos y comprueba el ping',async()=>{
+  configureHook();
+  assert.equal((await hook(notification(),'ping')).status,200);
+  assert.equal((await hook(notification(),'dependabot_alert',{'x-hub-signature-256':'sha256='+'0'.repeat(64)})).status,403);
+  assert.equal((await hook({...notification(),repository:{full_name:'otro/bio'}})).status,403);
+  assert.equal((await hook({...notification(),padding:'x'.repeat(262145)})).status,413);
+  assert.equal((await hook({repository:{full_name:'academia/bio'}})).status,422);
+  assert.equal((await call('GET',null,alertsUrl,admin)).data.rows.length,0);
+});
+test('una alerta se deduplica, conserva responsable y requiere verificación humana; una reapertura vuelve a la cola',async()=>{
+  configureHook();
+  const read=async()=>(await call('GET',null,alertsUrl,admin)).data.rows;
+  const review=data=>call('PATCH',{id:1,responsable:'José Montalvo',...data},alertsUrl,admin);
+  for(let i=0;i<2;i++)assert.equal((await hook(notification())).status,200);
+  let [r]=await read();assert.equal((await read()).length,1);assert.equal(r.revision,1);
+  const evidence='Actualización revisada con las pruebas del proyecto.';
+  assert.equal((await review({revision:1,action:'verificar',verificacion:evidence})).status,409);
+  assert.equal((await review({revision:1,action:'asignar',impacto:'Biblioteca utilizada en el módulo de pruebas.'})).status,200);
+  await hook(notification('fixed',2));await hook(notification('open',1));
+  [r]=await read();assert.equal(r.estado_github,'fixed');assert.match(r.impacto,/Biblioteca/);assert.equal(r.responsable,'José Montalvo');assert.equal(r.cierre,null);
+  assert.equal((await review({revision:1,action:'verificar',verificacion:evidence})).status,409);
+  assert.equal((await review({revision:r.revision,action:'verificar',verificacion:evidence})).status,200);
+  await hook(notification('fixed',2));const closed=(await read())[0];assert.ok(closed.cierre);assert.match(closed.impacto,/Biblioteca/);
+  await hook(notification('open',3));assert.equal((await read())[0].cierre,null);
+  assert.equal(db.db.prepare('SELECT COUNT(*) AS n FROM solicitudes_ayuda').get().n,0);
+});

@@ -19,3 +19,7 @@
 #teacherDialog .dlg{width:100%}
 @media(max-width:733px){#view-ayuda .ticket-pills{max-width:100%}#ticketDialog .toolbar .btn{white-space:normal;max-width:100%}}
 #ticketDialog .hd-thread{padding:0;list-style:none}
+#opsDialog{width:min(720px,calc(100% - 24px));max-height:90dvh;overflow:auto}
+#opsDialog .dlg,#opsDialog .card{min-width:0;overflow-wrap:anywhere}
+#opsDialog [hidden]{display:none}
+#opsDialog details>summary,#view-ayuda details.card>summary{cursor:pointer}
