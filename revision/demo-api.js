@@ -1,6 +1,7 @@
 // Adaptador SOLO de la copia de revisión. No se copia a dist ni envía información a la red.
 (function(){
   const tickets=new Map(),threads=new Map(),notes=new Map(),keys=new Map();let next=1;
+  const orders=[],alerts=[{id:1,repo:'demo/biovolt',numero:1,paquete:'dependencia de ejemplo',gravedad:'medium',estado_github:'fixed',responsable:'',verificacion:'',revision:1,demo:true}];
   const staff=['José Montalvo','Cristopher Orozco','Carlos Romero'];
   const reply=(status,data)=>Promise.resolve(new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}}));
   const token=id=>'DEMO-PRIVADO-'+id,number=id=>Number(String(id||'').replace(/^BV-/,''));
@@ -15,6 +16,27 @@
     const admin=h.get('x-admin-pin')==='DEMO';let body={};try{body=JSON.parse(options.body||'{}');}catch{}
     const id=number(body.id||url.searchParams.get('id')),code=h.get('authorization')?.replace(/^Bearer /,'');
     const allowed=t=>admin||code===token(number(t.id));
+    if(url.pathname==='/api/tickets'&&url.searchParams.has('modulo')){
+      if(!admin)return reply(403,{error:'Solo acceso docente de demostración.'});
+      const module=url.searchParams.get('modulo'),ticket=number(url.searchParams.get('ticket'));
+      if(method==='GET'){
+        const rows=module==='alertas'?alerts:url.searchParams.get('vista')==='equipos'?[{id:1,planta:'Planta de ejemplo'}]:orders.filter(o=>!ticket||o.ticket===ticket);
+        return reply(200,{rows,next:null,responsables:staff});
+      }
+      if(module==='ordenes'&&method==='POST'){
+        const existing=orders.find(o=>o.clave===body.clave);if(existing)return reply(200,{id:existing.id});
+        const id=orders.length+1;
+        orders.unshift({...body,id,ticket:number(body.ticket)||null,estado:'Programada'});return reply(200,{id});
+      }
+      const row=(module==='ordenes'?orders:alerts).find(r=>r.id===Number(body.id));
+      if(!row)return reply(404,{error:'Registro de revisión inexistente.'});
+      if(module==='ordenes'){row.estado=body.estado;row.resultado=body.resultado||'';}
+      else{if(body.action==='verificar'&&(body.verificacion||'').trim().length<10)return reply(400,{error:'Explica cómo se verificó la alerta.'});
+        row.responsable=body.responsable;row.impacto=body.impacto||'';row.revision++;if(body.action==='verificar'){
+        row.verificacion=body.verificacion;row.cierre=new Date().toISOString();
+      }}
+      return reply(200,{id:row.id});
+    }
     if(url.pathname==='/api/tickets'){
       if(method==='GET'){
         if(id){const t=tickets.get('BV-'+id);if(!t)return reply(404,{error:'Solicitud de demostración no encontrada.'});if(!allowed(t))return reply(403,{error:'Código de demostración inválido.'});return reply(200,{ticket:t,messages:threads.get(t.id)||[],before:null});}

@@ -1,4 +1,5 @@
 // Endpoints existentes ampliados. Los mensajes públicos nunca incluyen notas internas ni correos.
+import { serviceOperations } from '../../lib/service-operations.mjs';
 import { isAdmin, tokenId, canAccess, ticketId, canIssueToken, issueToken, throttled } from '../../lib/access.mjs';
 import { createTicket, readTicket, formatTicket, addMessage, feedback, assign, changeState, conversation,
   listQueue, query, transaction, lockTicket, event, fail, RESPONSABLES, clean } from '../../lib/helpdesk-store.mjs';
@@ -11,6 +12,7 @@ export default async(request,context)=>{
   if(!process.env.DB_HOST||!process.env.DB_USER||!process.env.DB_NAME)return out(503,{error:'Base de datos no configurada.'});
   const url=new URL(request.url),admin=isAdmin(request);
   try{
+    if(url.searchParams.has('modulo')) return out(200,await serviceOperations(request,url,admin));
     if(request.method==='GET'){
       const explicit=url.searchParams.has('id'),id=explicit?ticketId(url.searchParams.get('id')):tokenId(request);
       if(explicit&&!id)fail(400,'ID inválido.');
@@ -67,6 +69,7 @@ export default async(request,context)=>{
   }catch(error){
     const schema=['ER_NO_SUCH_TABLE','ER_BAD_FIELD_ERROR'].includes(error.code);
     console.error('[mesa tickets]',schema?'schema':error.code||error.status||'storage');
+    if(url.searchParams.has('modulo')) return out(error.status||(schema?503:502),{error:error.status?error.message:schema?'Revisa el esquema de equipos y la migración mesa_operaciones.sql.':'No se pudo completar la operación. Actualiza e intenta de nuevo.'});
     return out(error.status||(schema?503:502),{error:error.status?error.message:schema?'La actualización de la mesa requiere aplicar la migración mesa_agente_v2.sql.':'No se pudo completar la operación. La solicitud puede estar guardada; reintenta el mismo envío.'});
   }
 };

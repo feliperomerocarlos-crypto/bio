@@ -817,6 +817,10 @@ details>summary{cursor:pointer;color:var(--accent-text);min-height:36px}
 #teacherDialog .dlg{width:100%}
 @media(max-width:733px){#view-ayuda .ticket-pills{max-width:100%}#ticketDialog .toolbar .btn{white-space:normal;max-width:100%}}
 #ticketDialog .hd-thread{padding:0;list-style:none}
+#opsDialog{width:min(720px,calc(100% - 24px));max-height:90dvh;overflow:auto}
+#opsDialog .dlg,#opsDialog .card{min-width:0;overflow-wrap:anywhere}
+#opsDialog [hidden]{display:none}
+#opsDialog details>summary,#view-ayuda details.card>summary{cursor:pointer}
 
 </style>
 <style>
@@ -1301,6 +1305,7 @@ body{letter-spacing:-.012em}
     <div class="view-head"><div><p class="eyebrow">Infraestructura</p><h1 class="h-lg">Plantas BioVolt</h1><p class="lead">Ubicación, capacidad y estado de las instalaciones registradas.</p></div></div>
     <div class="toolbar"><div class="chips" role="group" aria-label="Filtrar plantas por estado" id="plantFilters"></div></div>
     <div class="grid module-grid" id="plantCards"></div>
+    <article class="card mt"><h2 class="panel-title">Órdenes de mantenimiento</h2><p class="small muted">Programación y seguimiento de intervenciones por equipo. Acceso docente.</p><button type="button" class="btn btn-outline btn-sm mt" id="openOrders">Consultar órdenes</button></article>
   </div>
 </div>
 
@@ -1354,6 +1359,7 @@ body{letter-spacing:-.012em}
       <button class="btn btn-primary" type="button" id="newTicketBtn"><span data-icon="plus" data-size="18"></span>Nueva solicitud</button>
     </div>
     <div class="notice"><span data-icon="info" data-size="18"></span><span>Las solicitudes se guardan en TiDB y se consultan con un código privado o acceso docente. El agente de IA inicia la atención automáticamente, consulta sus herramientas y responde. Si necesita intervención humana, deja el caso escalado y con su motivo.</span></div>
+    <details class="card mt"><summary>Catálogo de servicios y procedimientos</summary><details class="mt"><summary>Atención de solicitudes · MDA-01 v1</summary><p class="small mt">Agente de la mesa y responsable asignado</p><ol><li>Registrar la solicitud y conservar el código privado.</li><li>Revisar la respuesta del agente y probar los pasos.</li><li>Confirmar la solución o indicar que el problema continúa para escalarlo.</li></ol><p class="small">Confirmación del solicitante o verificación documentada del docente.</p></details><details class="mt"><summary>Revisar una alerta de Dependabot · SEG-01 v1</summary><p class="small mt">Docente y responsable de la revisión</p><ol><li>Abrir Alertas de seguridad con acceso docente.</li><li>Consultar el aviso en GitHub y asignar responsable según la gravedad y el impacto en BioVolt.</li><li>Revisar la actualización en una rama y ejecutar las pruebas del proyecto.</li></ol><p class="small">Cuando GitHub ya no marque la alerta como abierta, el responsable registra la evidencia y verifica el cierre.</p></details><details class="mt"><summary>Programar mantenimiento preventivo · MAN-01 v1</summary><p class="small mt">Responsable de mantenimiento asignado por el docente</p><ol><li>En Plantas, abrir Órdenes de mantenimiento con acceso docente.</li><li>Elegir el equipo, el tipo Preventivo, la fecha, el responsable y el trabajo previsto.</li><li>Al iniciar la intervención, pasar la orden a En curso.</li></ol><p class="small">Registrar qué se hizo y cómo se verificó el equipo.</p></details><details class="mt"><summary>Atender una falla de equipo · MAN-02 v1</summary><p class="small mt">Responsable de mantenimiento asignado por el docente</p><ol><li>Registrar la falla en la mesa y dejar que el agente atienda la solicitud.</li><li>Desde Gestión docente del ticket, abrir una orden correctiva vinculada.</li><li>Asignar el equipo y registrar la intervención y su verificación.</li></ol><p class="small">Cerrar la orden tras verificar el equipo. El ticket conserva su propio proceso de confirmación.</p></details></details>
     <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:var(--lg)" id="ticketStats"></div>
     <div class="help-layout">
       <section aria-label="Listado de solicitudes">
@@ -2398,7 +2404,8 @@ setInterval(() => { if (!document.hidden && !dlg.open && window.BioVoltNavigatio
   $('#tSearch').placeholder='Buscar por asunto, ID o nombre…';
   function applyScope(){
     $('#accessStatus').textContent=adminPinCache?'Cola docente · métricas agregadas del servidor con los filtros aplicados':'Solo solicitudes con código privado en esta pestaña';
-    $('#teacherExit').hidden=!adminPinCache;$('#tAssignee').disabled=false;$('#tUnassigned').disabled=false;
+    $('#teacherExit').hidden=!adminPinCache;
+    window.dispatchEvent(new Event('biovolt:scope'));$('#tAssignee').disabled=false;$('#tUnassigned').disabled=false;
     $('#ticketPagination').hidden=!adminPinCache;$('#ticketPrev').disabled=queue.page<=1;$('#ticketNext').disabled=queue.page>=queue.pages;$('#ticketPage').textContent='Página '+queue.page+' de '+queue.pages;
   }
   function ownerRows(){
@@ -2448,7 +2455,7 @@ setInterval(() => { if (!document.hidden && !dlg.open && window.BioVoltNavigatio
   $('#teacherAccess').addEventListener('click',()=>{$('#teacherPin').value='';$('#teacherError').textContent='';$('#teacherDialog').showModal();});
   $('#teacherCancel').addEventListener('click',()=>$('#teacherDialog').close());
   $('#teacherForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('[type=submit]');button.disabled=true;try{const pin=$('#teacherPin').value;const data=await api(API,{headers:{'x-admin-pin':pin}});epoch++;adminPinCache=pin;queue=data;tickets=data.tickets;$('#teacherPin').value='';$('#teacherDialog').close();render();broadcast();}catch(error){$('#teacherError').textContent=errorText(error);}finally{button.disabled=false;}});
-  $('#teacherExit').addEventListener('click',()=>{epoch++;adminPinCache=null;detail=null;dlg.close();tickets=[];queue={scope:'propietario',stats:null,page:1,pages:1};load();});
+  $('#teacherExit').addEventListener('click',()=>{epoch++;adminPinCache=null;applyScope();detail=null;dlg.close();tickets=[];queue={scope:'propietario',stats:null,page:1,pages:1};load();});
   $('#forgetAccess').addEventListener('click',()=>{epoch++;ticketTokens={};try{sessionStorage.removeItem('bvTicketAccess');}catch{}detail=null;dlg.close();tickets=[];load();});
   $('#recoveryForm').addEventListener('submit',async e=>{e.preventDefault();const button=$('#requestRecovery');button.disabled=true;try{const data=await send(null,{action:'recover',id:$('#recoveryId').value.trim(),email:$('#recoveryEmail').value.trim()});$('#recoveryStatus').textContent=data.message;}catch(error){$('#recoveryStatus').textContent=errorText(error);}finally{button.disabled=false;}});
   $('#verifyRecovery').addEventListener('click',async e=>{if(!$('#recoveryForm').reportValidity())return;e.target.disabled=true;try{const id=$('#recoveryId').value.trim(),data=await send(null,{action:'verify',id,email:$('#recoveryEmail').value.trim(),code:$('#recoveryCode').value.trim()});const numeric=id.replace(/^BV-/,'');saveAccess('BV-'+numeric,data.accessToken);$('#recoveryCode').value='';$('#recoveryStatus').textContent='Acceso recuperado. Conserva el nuevo código privado.';await load();await openTicket('BV-'+numeric);}catch(error){$('#recoveryStatus').textContent=errorText(error);}finally{e.target.disabled=false;}});
@@ -2493,7 +2500,7 @@ setInterval(() => { if (!document.hidden && !dlg.open && window.BioVoltNavigatio
       ${owner&&!active&&(ready||t.status==='Resuelto')?`<div class="hd-feedback"><p class="field-label">¿La solución funcionó?</p><div class="toolbar mt">${t.status!=='Resuelto'?'<button class="btn btn-primary btn-sm" type="button" data-feedback="helpful">Me sirvió · Confirmar solución</button>':''}<button class="btn btn-outline btn-sm" type="button" data-feedback="unresolved">Sigo con el problema${t.status==='Resuelto'?' · Reabrir':''}</button></div></div>`:''}
       ${t.status!=='Resuelto'?`<form id="conversationForm" class="form"><div class="field"><label for="conversationMessage">${adminPinCache?'Respuesta pública del responsable':'Responder al agente o aportar más información'}</label><textarea class="textarea" id="conversationMessage" maxlength="2000" minlength="3" required ${active?'disabled':''}></textarea></div><button class="btn btn-primary btn-sm" type="submit" ${active?'disabled':''}>${adminPinCache?'Publicar respuesta humana':'Enviar y solicitar respuesta IA'}</button><p class="small muted">Las respuestas humanas se habilitan después de que el agente intente atender la solicitud. No escribas contraseñas ni claves.</p></form>`:''}
       ${adminPinCache?`<details><summary>Gestión docente</summary><div class="form mt"><div class="field"><label for="ticketAssignee">Responsable actual</label><select class="select" id="ticketAssignee"><option value="">Sin asignar</option>${RESPONSABLES.map(name=>`<option ${name===t.assignee?'selected':''}>${esc(name)}</option>`).join('')}</select></div><button class="btn btn-outline btn-sm" type="button" data-assign>Guardar responsable</button>
-      <button class="btn btn-outline btn-sm" type="button" data-follow>Ver notas internas</button><div id="followBody" class="stack"></div>
+      <button class="btn btn-outline btn-sm" type="button" data-order>Órdenes de este ticket</button><button class="btn btn-outline btn-sm" type="button" data-follow>Ver notas internas</button><div id="followBody" class="stack"></div>
       ${t.status!=='Resuelto'?`<form id="verifyResolutionForm" class="form"><label class="small"><input type="checkbox" id="verifiedResolution" required> Verifiqué que la solicitud fue resuelta</label><div class="field"><label for="resolutionNote">Cómo se comprobó la solución</label><textarea class="textarea" id="resolutionNote" minlength="10" maxlength="500" required></textarea></div><button class="btn btn-outline btn-sm" type="submit">Cerrar con verificación humana</button></form>`:''}
       <button class="btn btn-danger btn-sm" type="button" data-delete-ticket>Eliminar solicitud</button></div></details>`:''}
       <p class="err" id="detailError" role="alert" hidden></p><button class="btn btn-outline btn-sm" type="button" data-hd-close>Cerrar detalle</button></div>`;
@@ -2547,6 +2554,7 @@ setInterval(() => { if (!document.hidden && !dlg.open && window.BioVoltNavigatio
         const data=await api(API+'?id='+encodeURIComponent(id)+'&before='+older,{headers:headers(id)});if(requestEpoch!==epoch||id!==currentId)return;
         const map=new Map([...data.messages,...detail.messages].map(m=>[m.id,m]));detail.messages=[...map.values()];older=data.before;renderDetail();return;
       }
+      if(button.hasAttribute('data-order')){dlg.close();window.dispatchEvent(new CustomEvent('biovolt:orders',{detail:id}));return;}
       if(button.hasAttribute('data-follow')){await loadInternal(id);return;}
       if(button.hasAttribute('data-retry-agent'))await api('/api/agente',{method:'POST',headers:{...headers(id),'Content-Type':'application/json'},body:JSON.stringify({id})});
       else if(button.dataset.feedback)await send(id,{action:'feedback',value:button.dataset.feedback,version:detail.ticket.version},'POST',true);
@@ -2560,6 +2568,114 @@ setInterval(() => { if (!document.hidden && !dlg.open && window.BioVoltNavigatio
   });
   window.BioVoltHelpdesk={render,load,summary:()=>({scope:queue.scope,stats:queue.stats})};
   render();load(true);
+})();
+
+</script>
+<script>
+// Paneles internos. Comparten la sesión en memoria de la mesa.
+(() => {
+  const api=BioVolt.fetchJSON;
+  const security=document.createElement('button');
+  security.type='button'; security.className='btn btn-outline btn-sm';security.textContent='Alertas de seguridad';
+  $('#teacherExit').after(security);
+  document.body.insertAdjacentHTML('beforeend','<dialog id="opsDialog" aria-labelledby="opsTitle"><div class="dlg"><div class="toolbar"><h2 class="panel-title" id="opsTitle"></h2><button class="btn btn-outline btn-sm" id="opsClose" type="button">Cerrar panel</button></div><div id="opsForm"></div><button class="btn btn-ghost btn-sm mt" id="opsRefresh" type="button">Actualizar lista</button><p class="small" id="opsMessage" role="status"></p><div class="stack" id="opsRows"></div><button id="opsMore" class="btn btn-outline btn-sm" type="button" hidden>Ver más</button></div></dialog>');
+  const dialog=$('#opsDialog'),formRoot=$('#opsForm'),rows=$('#opsRows'),message=$('#opsMessage');
+  let generation=0,sequence=0,module='',ticket='',cursor=null,equipCursor=null,people=[],pendingOrders=false;
+  function clear(){
+    generation++;sequence++;cursor=equipCursor=null;people=[];
+    formRoot.replaceChildren();rows.replaceChildren();message.textContent='';$('#opsMore').hidden=true;
+  }
+  function scope(){
+    security.hidden=!adminPinCache;
+    if(!adminPinCache){if(dialog.open)dialog.close();clear();}
+  }
+  window.addEventListener('biovolt:scope',scope);scope();
+  dialog.addEventListener('close',clear);
+  $('#opsClose').onclick=()=>dialog.close();
+  $('#openOrders').onclick=()=>{
+    if(adminPinCache)open('ordenes');
+    else {pendingOrders=true;$('#teacherAccess').click();}
+  };
+  $('#teacherDialog').addEventListener('close',()=>{
+    if(pendingOrders && adminPinCache)open('ordenes');
+    pendingOrders=false;
+  });
+  security.onclick=()=>open('alertas');
+  window.addEventListener('biovolt:orders',e=>{if(adminPinCache)open('ordenes',e.detail);});
+  function request(params={},body,method='GET'){
+    if(!adminPinCache)throw Error('Vuelve a entrar con acceso docente.');
+    const headers={'x-admin-pin':adminPinCache};
+    if(body)headers['Content-Type']='application/json';
+    return api('/api/tickets?'+new URLSearchParams({modulo:module,...params}),{method,headers,...(body?{body:JSON.stringify(body)}:{})});
+  }
+  const options=(values,selected='')=>values.map(v=>'<option'+(selected===v?' selected':'')+'>'+esc(v)+'</option>').join('');
+  const noteField=(name,label)=>`<label class="field">${label}<textarea class="textarea" name="${name}" required minlength="10" maxlength="500"></textarea></label>`;
+  const staffField=selected=>`<label class="field">Responsable<select class="select" name="responsable" required><option value="">Seleccionar</option>${options(people,selected)}</select></label>`;
+  function orderRow(r){
+    let controls='';
+    if(r.estado==='Programada')controls='<button class="btn btn-outline btn-sm" type="submit">Iniciar intervención</button>';
+    if(r.estado==='En curso')controls=noteField('resultado','Trabajo realizado y verificación')+'<button class="btn btn-outline btn-sm" type="submit">Verificar y cerrar orden</button>';
+    return `<article class="card"><h3 class="ticket-title">Orden ${esc(r.id)} · ${esc(r.tipo)}</h3><p>${esc(r.tarea)}</p><p class="small">Equipo ${esc(r.equipo)} · ${esc(r.fecha)} · ${esc(r.responsable)} · ${esc(r.estado)}${r.ticket?' · BV-'+esc(r.ticket):''}</p>${r.resultado?'<p>'+esc(r.resultado)+'</p>':''}${controls?`<form class="form mt" data-order-id="${esc(r.id)}" data-next="${r.estado==='Programada'?'En curso':'Cerrada'}">${controls}</form>`:''}</article>`;
+  }
+  function alertRow(r){
+    const severity={low:'Baja',medium:'Media',high:'Alta',critical:'Crítica'},state={open:'Abierta',fixed:'Corregida',dismissed:'Descartada',auto_dismissed:'Descartada automáticamente'};
+    const url='https://github.com/'+r.repo.split('/').map(encodeURIComponent).join('/')+'/security/dependabot/'+encodeURIComponent(r.numero);
+    const source=r.demo?'Aviso simulado para la revisión':`<a href="${esc(url)}" target="_blank" rel="noreferrer">Ver aviso #${esc(r.numero)} en GitHub</a>`;
+    return `<article class="card"><h3 class="ticket-title">${esc(r.paquete)} · ${esc(severity[r.gravedad])}</h3><p class="small">GitHub: ${esc(state[r.estado_github])} · ${esc(r.responsable||'Sin asignar')}</p>${source}<p class="small">Procedimiento SEG-01 v1 · Revisión de dependencias</p>
+      ${r.cierre?'<p>Revisión cerrada · '+esc(r.verificacion)+'</p><p>'+esc(r.impacto||'')+'</p>':`<form class="form mt" data-alert-id="${esc(r.id)}" data-revision="${esc(r.revision)}">${staffField(r.responsable)}<label class="field">Impacto sobre BioVolt<textarea class="textarea" name="impacto" maxlength="500">${esc(r.impacto||'')}</textarea></label><button class="btn btn-outline btn-sm" name="action" value="asignar">Guardar responsable e impacto</button>${r.estado_github==='open'?'':'<label class="field">Evidencia de revisión<textarea class="textarea" name="verificacion" maxlength="500"></textarea></label><button class="btn btn-outline btn-sm" name="action" value="verificar">Verificar y cerrar alerta</button>'}</form>`}</article>`;
+  }
+  async function load(append=false){
+    const age=generation,seq=++sequence;
+    const data=await request({...ticket&&{ticket},...append&&cursor&&{antes:cursor}});
+    if(age!==generation||seq!==sequence)return;
+    if(!append)rows.replaceChildren();
+    people=data.responsables;
+    rows.insertAdjacentHTML('beforeend',data.rows.map(module==='ordenes'?orderRow:alertRow).join(''));
+    if(!rows.children.length)rows.textContent=module==='ordenes'?'Sin órdenes registradas.':'Sin alertas registradas.';
+    cursor=data.next;$('#opsMore').hidden=!cursor;
+  }
+  async function equipment(){
+    const age=generation;
+    const data=await request({vista:'equipos',...equipCursor&&{antes:equipCursor}});
+    if(age!==generation)return;
+    for(const e of data.rows)$('#opsEquipo').add(new Option('Equipo '+e.id+' · '+e.planta,e.id));
+    equipCursor=data.next;$('#opsMoreEquip').hidden=!equipCursor;
+  }
+  async function action(button,fn){
+    if(button?.disabled)return;
+    const age=generation;if(button)button.disabled=true;
+    try{await fn();}catch(e){if(age===generation)message.textContent=e.message;}finally{if(button)button.disabled=false;}
+  }
+  function newOrder(){
+    formRoot.innerHTML=`<details ${ticket?'open':''}><summary>Crear orden ${ticket?'correctiva para '+esc(ticket):'de mantenimiento'}</summary><form class="form mt" id="opsNew">
+      <label class="field">Equipo<select class="select" id="opsEquipo" name="equipo" required><option value="">Selecciona el equipo</option></select></label><button id="opsMoreEquip" hidden class="btn btn-ghost btn-sm" type="button">Ver más equipos</button>
+      <label class="field">Tipo<select class="select" name="tipo">${options(ticket?['Correctivo']:['Preventivo','Correctivo'])}</select></label>
+      <label class="field">Fecha prevista<input class="input" type="date" name="fecha" required></label>${staffField('')}
+      <label class="field">Trabajo previsto<textarea class="textarea" name="tarea" required minlength="5" maxlength="500"></textarea></label><button class="btn btn-primary btn-sm" type="submit">Guardar orden</button></form></details>`;
+    const form=$('#opsNew');let clave=crypto.randomUUID();
+    form.addEventListener('input',()=>{clave=crypto.randomUUID();});
+    form.onsubmit=e=>{e.preventDefault();action(e.submitter,async()=>{
+      const age=generation;const data=await request({},{...Object.fromEntries(new FormData(form)),ticket,clave},'POST');
+      if(age!==generation)return;
+      form.reset();clave=crypto.randomUUID();message.textContent='Orden '+data.id+' guardada.';await load();
+    });};
+    $('#opsMoreEquip').onclick=e=>action(e.currentTarget,equipment);
+  }
+  function open(which,linked=''){
+    clear();module=which;ticket=linked;
+    $('#opsTitle').textContent=which==='ordenes'?'Órdenes de mantenimiento'+(ticket?' · '+ticket:''):'Alertas de seguridad';
+    if(!dialog.open)dialog.showModal();
+    const age=generation;
+    action(null,async()=>{await load();if(age===generation&&module==='ordenes'){newOrder();await equipment();}});
+  }
+  $('#opsRefresh').onclick=e=>action(e.currentTarget,()=>{if(module==='ordenes'&&(!$('#opsEquipo')||$('#opsEquipo').options.length<=1)){open(module,ticket);return;}return load();});
+  $('#opsMore').onclick=e=>action(e.currentTarget,()=>load(true));
+  rows.onsubmit=e=>{
+    e.preventDefault();const form=e.target;const payload=Object.fromEntries(new FormData(form));
+    if(module==='ordenes')Object.assign(payload,{id:form.dataset.orderId,estado:form.dataset.next});
+    else Object.assign(payload,{id:form.dataset.alertId,revision:form.dataset.revision,action:e.submitter.value});
+    action(e.submitter,async()=>{const age=generation;await request({},payload,'PATCH');if(age===generation){message.textContent='Cambio guardado.';await load();}});
+  };
 })();
 
 </script>
